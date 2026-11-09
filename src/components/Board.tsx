@@ -4,6 +4,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import Column from './Column';
+import RandomMovieModal from './RandomMovieModal';
 import type { Category, Comment, Movie } from '../types';
 
 export default function Board() {
@@ -11,6 +12,8 @@ export default function Board() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [movies, setMovies] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
+  const [randomMovie, setRandomMovie] = useState<Movie | null>(null);
+  const [rollTrigger, setRollTrigger] = useState(0);
 
   const load = async () => {
     const [catsRes, moviesRes] = await Promise.all([
@@ -94,6 +97,80 @@ export default function Board() {
     }
   };
 
+  // ── Колонка-источник для рандома ──
+  const getPool = () => {
+    const target =
+      categories.find((c) => {
+        const n = c.name.toLowerCase();
+        return n.includes('хотим') || n.includes('хочу') || n.includes('want');
+      }) ?? categories[0];
+
+    if (!target) return { pool: [] as Movie[], categoryName: '' };
+
+    return {
+      pool: movies.filter((m) => m.category_id === target.id),
+      categoryName: target.name,
+    };
+  };
+
+  // ── Колонка-цель для «Смотрим» ──
+  const getWatchingCategory = (): Category | undefined => {
+    const exact = categories.find(
+      (c) => c.name.toLowerCase().trim() === 'смотрим',
+    );
+    if (exact) return exact;
+
+    const sorted = [...categories].sort((a, b) => a.order - b.order);
+    return sorted[1] ?? sorted[0];
+  };
+
+  const pickRandom = () => {
+    const { pool, categoryName } = getPool();
+    if (pool.length === 0) {
+      alert(
+        categoryName
+          ? `В колонке «${categoryName}» пока нет фильмов`
+          : 'Сначала создайте хотя бы одну категорию',
+      );
+      return;
+    }
+    setRandomMovie(pool[Math.floor(Math.random() * pool.length)]);
+    setRollTrigger((t) => t + 1);
+  };
+
+  const reroll = () => {
+    const { pool } = getPool();
+    if (pool.length === 0) return;
+    const candidates = pool.filter((m) => m.id !== randomMovie?.id);
+    const pickFrom = candidates.length > 0 ? candidates : pool;
+    setRandomMovie(pickFrom[Math.floor(Math.random() * pickFrom.length)]);
+    setRollTrigger((t) => t + 1);
+  };
+
+  const handleConfirm = async () => {
+    if (!randomMovie) return;
+    const watching = getWatchingCategory();
+
+    // Уже в «Смотрим» или колонка не найдена — просто закрываем
+    if (!watching || randomMovie.category_id === watching.id) {
+      setRandomMovie(null);
+      return;
+    }
+
+    const { error } = await supabase
+      .from('movies')
+      .update({ category_id: watching.id })
+      .eq('id', randomMovie.id);
+
+    if (error) {
+      alert('Не удалось переместить: ' + error.message);
+      return;
+    }
+
+    setRandomMovie(null);
+    load();
+  };
+
   if (loading) {
     return (
       <div className='max-w-[1600px] mx-auto px-6 py-8'>
@@ -110,21 +187,52 @@ export default function Board() {
   }
 
   return (
-    <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
-      <div className='max-w-[1600px] mx-auto px-6 py-8'>
-        <div className='flex gap-5 overflow-x-auto pb-4 items-start'>
-          {categories.map((cat) => (
-            <Column
-              key={cat.id}
-              category={cat}
-              movies={movies
-                .filter((m) => m.category_id === cat.id)
-                .sort((a, b) => b.votes_count - a.votes_count)}
-              onRefresh={load}
-            />
-          ))}
+    <>
+      <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
+        <div className='max-w-[1600px] mx-auto px-6 py-8'>
+          <div className='flex items-center justify-between mb-6'>
+            <div>
+              <h2 className='text-lg font-semibold text-text'>Доска фильмов</h2>
+              <p className='text-xs text-muted mt-0.5'>
+                Перетаскивайте карточки между колонками
+              </p>
+            </div>
+            <button
+              onClick={pickRandom}
+              className='flex items-center gap-2 bg-panel hover:bg-panel-hover border border-border hover:border-accent/40 rounded-lg px-4 py-2 text-sm text-text transition-all active:scale-[0.98]'
+              title='Выбрать случайный фильм из «Хотим посмотреть»'
+            >
+              <span className='text-base leading-none'>🎲</span>
+              <span className='hidden sm:inline'>Зарандомить фильм</span>
+              <span className='sm:hidden'>Рандом</span>
+            </button>
+          </div>
+
+          <div className='flex gap-5 overflow-x-auto pb-4 items-start'>
+            {categories.map((cat) => (
+              <Column
+                key={cat.id}
+                category={cat}
+                movies={movies
+                  .filter((m) => m.category_id === cat.id)
+                  .sort((a, b) => b.votes_count - a.votes_count)}
+                onRefresh={load}
+              />
+            ))}
+          </div>
         </div>
-      </div>
-    </DndContext>
+      </DndContext>
+
+      {randomMovie && (
+        <RandomMovieModal
+          movie={randomMovie}
+          categoryName={getPool().categoryName}
+          rollTrigger={rollTrigger}
+          onClose={() => setRandomMovie(null)}
+          onReroll={reroll}
+          onConfirm={handleConfirm}
+        />
+      )}
+    </>
   );
 }
