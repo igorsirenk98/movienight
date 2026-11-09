@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { GENRES } from '../lib/genres';
+import Comments from './Comments';
 import type { Movie } from '../types';
 
 type Props = {
@@ -11,8 +14,12 @@ type Props = {
 
 export default function MovieCard({ movie, onRefresh }: Props) {
   const { user } = useAuth();
+  const [showComments, setShowComments] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useDraggable({ id: String(movie.id) });
+
+  const isOwner = !!user && user.id === movie.created_by;
 
   const style = {
     transform: CSS.Translate.toString(transform),
@@ -37,8 +44,23 @@ export default function MovieCard({ movie, onRefresh }: Props) {
   };
 
   const remove = async () => {
+    if (!isOwner) return;
     if (!confirm(`Удалить "${movie.title}"?`)) return;
-    await supabase.from('movies').delete().eq('id', movie.id);
+
+    const { data, error } = await supabase
+      .from('movies')
+      .delete()
+      .eq('id', movie.id)
+      .select('id');
+
+    if (error) {
+      alert('Не удалось удалить: ' + error.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      alert('Удалить фильм может только его создатель.');
+      return;
+    }
     onRefresh();
   };
 
@@ -50,66 +72,213 @@ export default function MovieCard({ movie, onRefresh }: Props) {
         isDragging ? 'shadow-2xl shadow-black/40 ring-1 ring-accent/30' : ''
       }`}
     >
-      <div
-        {...listeners}
-        {...attributes}
-        className='cursor-grab active:cursor-grabbing'
-      >
-        <div className='flex items-start justify-between gap-2'>
-          <div className='font-medium text-sm text-text leading-snug break-words'>
-            {movie.title}
+      {editing ? (
+        <EditForm
+          movie={movie}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            onRefresh();
+          }}
+        />
+      ) : (
+        <>
+          {/* Заголовок + действия (кнопки ВНЕ draggable) */}
+          <div className='flex items-start justify-between gap-2'>
+            <div
+              {...listeners}
+              {...attributes}
+              className='cursor-grab active:cursor-grabbing flex-1 min-w-0'
+            >
+              <div className='font-medium text-sm text-text leading-snug break-words'>
+                {movie.title}
+              </div>
+
+              {movie.genre && (
+                <div className='mt-1.5'>
+                  <span className='inline-block text-[10px] uppercase tracking-wide text-accent/80 bg-accent/10 border border-accent/20 rounded px-1.5 py-0.5'>
+                    {movie.genre}
+                  </span>
+                </div>
+              )}
+
+              {movie.url && (
+                <a
+                  href={movie.url}
+                  target='_blank'
+                  rel='noreferrer'
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className='text-xs text-accent/90 hover:text-accent hover:underline block truncate mt-1.5 transition-colors'
+                >
+                  {movie.url.replace(/^https?:\/\//, '')}
+                </a>
+              )}
+            </div>
+
+            {isOwner && (
+              <div className='flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0'>
+                <button
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditing(true);
+                  }}
+                  className='text-muted hover:text-accent text-xs leading-none mt-0.5'
+                  title='Редактировать'
+                  aria-label='Редактировать фильм'
+                >
+                  ✏️
+                </button>
+                <button
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove();
+                  }}
+                  className='text-muted hover:text-red-400 text-xs leading-none mt-0.5'
+                  title='Удалить'
+                  aria-label='Удалить фильм'
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </div>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              remove();
-            }}
-            className='opacity-0 group-hover:opacity-100 text-muted hover:text-red-400 text-xs leading-none mt-0.5 transition-opacity'
-            title='Удалить'
-            aria-label='Удалить фильм'
-          >
-            ✕
-          </button>
-        </div>
 
-        {movie.url && (
-          <a
-            href={movie.url}
-            target='_blank'
-            rel='noreferrer'
-            onClick={(e) => e.stopPropagation()}
-            className='text-xs text-accent/90 hover:text-accent hover:underline block truncate mt-1.5 transition-colors'
-          >
-            {movie.url.replace(/^https?:\/\//, '')}
-          </a>
-        )}
-      </div>
+          {/* Голосование + комментарии (вне draggable — работают и так, но добавим защиту) */}
+          <div className='flex items-center gap-2 mt-3 pt-2.5 border-t border-border/60'>
+            <button
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={toggleVote}
+              className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md transition-all tabular-nums ${
+                movie.has_voted
+                  ? 'bg-accent/15 text-accent border border-accent/30'
+                  : 'bg-transparent text-muted border border-border hover:border-muted/40 hover:text-text'
+              }`}
+              title={movie.has_voted ? 'Убрать голос' : 'Хочу посмотреть'}
+            >
+              <span className='text-[10px] leading-none'>
+                {movie.has_voted ? '▲' : '△'}
+              </span>
+              <span>{movie.votes_count}</span>
+            </button>
 
-      <div className='flex items-center gap-2 mt-3 pt-2.5 border-t border-border/60'>
-        <button
-          onClick={toggleVote}
-          className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md transition-all tabular-nums ${
-            movie.has_voted
-              ? 'bg-accent/15 text-accent border border-accent/30'
-              : 'bg-transparent text-muted border border-border hover:border-muted/40 hover:text-text'
-          }`}
-          title={movie.has_voted ? 'Убрать голос' : 'Хочу посмотреть'}
-        >
-          <span className='text-[10px] leading-none'>
-            {movie.has_voted ? '▲' : '△'}
-          </span>
-          <span>{movie.votes_count}</span>
-        </button>
-        {movie.priority > 0 && (
-          <span
-            className='text-xs text-muted flex items-center gap-1 tabular-nums'
-            title='Приоритет'
-          >
-            <span className='text-amber-400'>★</span>
-            {movie.priority}
-          </span>
-        )}
-      </div>
+            <button
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => setShowComments((s) => !s)}
+              className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md transition-all tabular-nums ${
+                showComments
+                  ? 'bg-panel-hover text-text border border-border'
+                  : 'bg-transparent text-muted border border-border hover:border-muted/40 hover:text-text'
+              }`}
+              title='Комментарии'
+            >
+              <span className='text-[10px] leading-none'>💬</span>
+              <span>{movie.comments.length}</span>
+            </button>
+          </div>
+
+          {showComments && (
+            <Comments
+              movieId={movie.id}
+              comments={movie.comments}
+              onRefresh={onRefresh}
+            />
+          )}
+        </>
+      )}
     </div>
+  );
+}
+
+function EditForm({
+  movie,
+  onCancel,
+  onSaved,
+}: {
+  movie: Movie;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [title, setTitle] = useState(movie.title);
+  const [url, setUrl] = useState(movie.url ?? '');
+  const [genre, setGenre] = useState(movie.genre ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const datalistId = `genres-edit-${movie.id}`;
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+
+    setSaving(true);
+    const { data, error } = await supabase
+      .from('movies')
+      .update({
+        title: title.trim(),
+        url: url.trim() || null,
+        genre: genre.trim() || null,
+      })
+      .eq('id', movie.id)
+      .select('id');
+    setSaving(false);
+
+    if (error) {
+      alert('Не удалось сохранить: ' + error.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      alert('Редактировать фильм может только его создатель.');
+      return;
+    }
+    onSaved();
+  };
+
+  return (
+    <form onSubmit={save} className='space-y-2'>
+      <input
+        autoFocus
+        placeholder='Название фильма'
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
+        required
+      />
+      <input
+        list={datalistId}
+        placeholder='Жанр (необязательно)'
+        value={genre}
+        onChange={(e) => setGenre(e.target.value)}
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
+      />
+      <datalist id={datalistId}>
+        {GENRES.map((g) => (
+          <option key={g} value={g} />
+        ))}
+      </datalist>
+      <input
+        placeholder='Ссылка (необязательно)'
+        value={url}
+        onChange={(e) => setUrl(e.target.value)}
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
+      />
+      <div className='flex items-center gap-2 pt-1'>
+        <button
+          type='submit'
+          disabled={saving}
+          className='bg-accent hover:bg-accent-hover text-[#0f0f0f] font-medium px-3 py-1.5 rounded-md text-xs disabled:opacity-50 transition-colors'
+        >
+          {saving ? 'Сохранение…' : 'Сохранить'}
+        </button>
+        <button
+          type='button'
+          onClick={onCancel}
+          className='text-muted hover:text-text text-xs px-2 py-1.5 transition-colors'
+        >
+          Отмена
+        </button>
+      </div>
+    </form>
   );
 }

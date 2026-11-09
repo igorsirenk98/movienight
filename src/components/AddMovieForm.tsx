@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
+import { GENRES } from '../lib/genres';
 
 type Props = {
   categoryId: number;
@@ -12,7 +13,7 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [url, setUrl] = useState('');
-  const [priority, setPriority] = useState(0);
+  const [genre, setGenre] = useState('');
   const [saving, setSaving] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
@@ -26,7 +27,7 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
       .insert({
         title: title.trim(),
         url: url.trim() || null,
-        priority,
+        genre: genre.trim() || null,
         category_id: categoryId,
         created_by: user.id,
       })
@@ -41,12 +42,12 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
     }
 
     supabase.functions
-      .invoke('notify-discord', { body: { movieId: data.id } })
+      .invoke('notify-discord', { body: { type: 'movie', movieId: data.id } })
       .catch((err) => console.error('Discord notify failed:', err));
 
     setTitle('');
     setUrl('');
-    setPriority(0);
+    setGenre('');
     setOpen(false);
     onAdded();
   };
@@ -77,22 +78,23 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
         required
       />
       <input
+        list='genres-add'
+        placeholder='Жанр (необязательно)'
+        value={genre}
+        onChange={(e) => setGenre(e.target.value)}
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
+      />
+      <datalist id='genres-add'>
+        {GENRES.map((g) => (
+          <option key={g} value={g} />
+        ))}
+      </datalist>
+      <input
         placeholder='Ссылка (необязательно)'
         value={url}
         onChange={(e) => setUrl(e.target.value)}
         className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
       />
-      <div className='flex items-center gap-2 px-0.5'>
-        <label className='text-xs text-muted'>Приоритет</label>
-        <input
-          type='number'
-          min={0}
-          max={10}
-          value={priority}
-          onChange={(e) => setPriority(Number(e.target.value))}
-          className='w-14 bg-bg border border-border rounded-md px-2 py-1 text-sm text-text outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all tabular-nums'
-        />
-      </div>
       <div className='flex items-center gap-2 pt-1'>
         <button
           type='submit'

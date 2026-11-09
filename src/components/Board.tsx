@@ -4,7 +4,7 @@ import type { DragEndEvent } from '@dnd-kit/core';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import Column from './Column';
-import type { Category, Movie } from '../types';
+import type { Category, Comment, Movie } from '../types';
 
 export default function Board() {
   const { user } = useAuth();
@@ -15,15 +15,44 @@ export default function Board() {
   const load = async () => {
     const [catsRes, moviesRes] = await Promise.all([
       supabase.from('categories').select('*').order('order'),
-      supabase.from('movies').select('*, votes(user_id)').order('created_at'),
+      supabase
+        .from('movies')
+        .select('*, votes(user_id), comments(*, comment_reactions(*))')
+        .order('created_at'),
     ]);
+
     if (catsRes.data) setCategories(catsRes.data);
+
     if (moviesRes.data) {
       setMovies(
         moviesRes.data.map((m: any) => ({
-          ...m,
+          id: m.id,
+          category_id: m.category_id,
+          title: m.title,
+          url: m.url,
+          genre: m.genre,
+          created_by: m.created_by,
+          created_at: m.created_at,
           votes_count: m.votes?.length ?? 0,
           has_voted: m.votes?.some((v: any) => v.user_id === user?.id) ?? false,
+          comments: ((m.comments ?? []) as any[])
+            .map(
+              (c) =>
+                ({
+                  id: c.id,
+                  movie_id: c.movie_id,
+                  user_id: c.user_id,
+                  user_name: c.user_name,
+                  content: c.content,
+                  created_at: c.created_at,
+                  reactions: c.comment_reactions ?? [],
+                }) as Comment,
+            )
+            .sort(
+              (a, b) =>
+                new Date(a.created_at).getTime() -
+                new Date(b.created_at).getTime(),
+            ),
         })),
       );
     }
@@ -90,10 +119,7 @@ export default function Board() {
               category={cat}
               movies={movies
                 .filter((m) => m.category_id === cat.id)
-                .sort(
-                  (a, b) =>
-                    b.votes_count - a.votes_count || b.priority - a.priority,
-                )}
+                .sort((a, b) => b.votes_count - a.votes_count)}
               onRefresh={load}
             />
           ))}
