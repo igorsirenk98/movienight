@@ -1,11 +1,55 @@
-import { useEffect, useState } from 'react';
-import { DndContext, closestCorners } from '@dnd-kit/core';
-import type { DragEndEvent } from '@dnd-kit/core';
+import { useEffect, useRef, useState } from 'react';
+import {
+  DndContext,
+  DragOverlay,
+  pointerWithin,
+  rectIntersection,
+  closestCenter,
+} from '@dnd-kit/core';
+import type {
+  CollisionDetection,
+  DragEndEvent,
+  DragStartEvent,
+  DragOverEvent,
+} from '@dnd-kit/core';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../context/AuthContext';
 import Column from './Column';
 import RandomMovieModal from './RandomMovieModal';
 import type { Category, Comment, Movie } from '../types';
+
+// ─────────────────────────────────────────────────────────────
+// Кастомный детектор коллизий: сначала колонка по курсору,
+// затем ближайшая карточка внутри неё.
+// ─────────────────────────────────────────────────────────────
+const customCollisionDetection: CollisionDetection = (args) => {
+  const pointerCollisions = pointerWithin(args);
+  const containerCollisions = pointerCollisions.length
+    ? pointerCollisions
+    : rectIntersection(args);
+
+  const columnCollisions = containerCollisions.filter(
+    (c) => c.data?.droppableContainer?.data?.current?.type === 'category',
+  );
+
+  if (columnCollisions.length === 0) {
+    return closestCenter(args);
+  }
+
+  const activeColumnId =
+    columnCollisions[0].data?.droppableContainer?.data?.current?.containerId;
+
+  const cardCollisions = closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(
+      (c) =>
+        c.data.current?.type === 'movie' &&
+        c.data.current?.containerId === activeColumnId,
+    ),
+  });
+
+  return cardCollisions.length > 0 ? cardCollisions : columnCollisions;
+};
 
 export default function Board() {
   const { user } = useAuth();
@@ -14,14 +58,22 @@ export default function Board() {
   const [loading, setLoading] = useState(true);
   const [randomMovie, setRandomMovie] = useState<Movie | null>(null);
   const [rollTrigger, setRollTrigger] = useState(0);
+  const [activeId, setActiveId] = useState<string | null>(null);
 
+  // ── Защита от перезагрузки от собственных изменений ──
+  const isLocalAction = useRef(false);
+  const reloadTimer = useRef<number | null>(null);
+
+  // ─────────────────────────────────────────────────────────────
+  // Загрузка данных
+  // ─────────────────────────────────────────────────────────────
   const load = async () => {
     const [catsRes, moviesRes] = await Promise.all([
       supabase.from('categories').select('*').order('order'),
       supabase
         .from('movies')
         .select('*, votes(user_id), comments(*, comment_reactions(*))')
-        .order('created_at'),
+        .order('order'),
     ]);
 
     if (catsRes.data) setCategories(catsRes.data);
@@ -34,6 +86,7 @@ export default function Board() {
           title: m.title,
           url: m.url,
           genre: m.genre,
+          order: m.order ?? 0,
           created_by: m.created_by,
           created_at: m.created_at,
           votes_count: m.votes?.length ?? 0,
@@ -64,40 +117,177 @@ export default function Board() {
 
   useEffect(() => {
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  // ─────────────────────────────────────────────────────────────
+  // Realtime-подписка
+  // ─────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const scheduleReload = () => {
+      if (isLocalAction.current) return;
+      if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
+      reloadTimer.current = window.setTimeout(() => {
+        load();
+        reloadTimer.current = null;
+      }, 300);
+    };
+
+    const channel = supabase
+      .channel('board-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'movies' },
+        scheduleReload,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'votes' },
+        scheduleReload,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'comments' },
+        scheduleReload,
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'comment_reactions' },
+        scheduleReload,
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+      if (reloadTimer.current) window.clearTimeout(reloadTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ─────────────────────────────────────────────────────────────
+  // Хелперы
+  // ─────────────────────────────────────────────────────────────
+  const getColumnMovies = (categoryId: number) =>
+    movies
+      .filter((m) => m.category_id === categoryId)
+      .sort((a, b) => a.order - b.order);
+
+  // ─────────────────────────────────────────────────────────────
+  // Drag & drop
+  // ─────────────────────────────────────────────────────────────
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveId(String(event.active.id));
+  };
+
+  const handleDragOver = (event: DragOverEvent) => {
     const { active, over } = event;
     if (!over) return;
 
-    const movieId = Number(active.id);
-    const newCategoryId = Number(over.id);
+    const activeMovie = movies.find((m) => String(m.id) === active.id);
+    if (!activeMovie) return;
 
-    const movie = movies.find((m) => m.id === movieId);
-    if (!movie || movie.category_id === newCategoryId) return;
+    const overIsMovie = over.data.current?.type === 'movie';
+    const overMovie = overIsMovie
+      ? movies.find((m) => String(m.id) === over.id)
+      : undefined;
 
+    const targetCategoryId = overMovie
+      ? overMovie.category_id
+      : Number(over.id);
+
+    if (activeMovie.category_id === targetCategoryId) return;
+
+    // Локально переносим в новую колонку — только UI, без БД
     setMovies((prev) =>
       prev.map((m) =>
-        m.id === movieId ? { ...m, category_id: newCategoryId } : m,
+        m.id === activeMovie.id ? { ...m, category_id: targetCategoryId } : m,
       ),
     );
-
-    const { error } = await supabase
-      .from('movies')
-      .update({ category_id: newCategoryId })
-      .eq('id', movieId);
-
-    if (error) {
-      setMovies((prev) =>
-        prev.map((m) =>
-          m.id === movieId ? { ...m, category_id: movie.category_id } : m,
-        ),
-      );
-      alert('Не удалось переместить: ' + error.message);
-    }
   };
 
-  // ── Колонка-источник для рандома ──
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    setActiveId(null);
+
+    if (!over) {
+      // Отменили — откатываем визуальные правки onDragOver
+      load();
+      return;
+    }
+
+    const activeMovie = movies.find((m) => String(m.id) === active.id);
+    if (!activeMovie) return;
+
+    const overIsMovie = over.data.current?.type === 'movie';
+    const overMovie = overIsMovie
+      ? movies.find((m) => String(m.id) === over.id)
+      : undefined;
+
+    // Если бросили не на карточку — over это колонка
+    const targetCategoryId = overMovie
+      ? overMovie.category_id
+      : Number(over.id);
+
+    // 1) Целевая колонка БЕЗ перетаскиваемой карточки
+    const siblings = movies
+      .filter(
+        (m) => m.category_id === targetCategoryId && m.id !== activeMovie.id,
+      )
+      .sort((a, b) => a.order - b.order);
+
+    // 2) Индекс вставки
+    let insertIndex: number;
+    if (!overMovie) {
+      // Упало на пустое место — в конец
+      insertIndex = siblings.length;
+    } else {
+      const idx = siblings.findIndex((m) => m.id === overMovie.id);
+      insertIndex = idx === -1 ? siblings.length : idx;
+    }
+
+    // 3) Новый порядок целевой колонки
+    const newOrder: Movie[] = [
+      ...siblings.slice(0, insertIndex),
+      { ...activeMovie, category_id: targetCategoryId },
+      ...siblings.slice(insertIndex),
+    ];
+
+    // 4) Если ничего не изменилось — выходим без запросов
+    const currentOrder = movies
+      .filter((m) => m.category_id === targetCategoryId)
+      .sort((a, b) => a.order - b.order);
+    const isSame =
+      activeMovie.category_id === targetCategoryId &&
+      currentOrder.length === newOrder.length &&
+      currentOrder.every((m, i) => m.id === newOrder[i].id);
+    if (isSame) return;
+
+    // 5) Оптимистично обновляем UI
+    isLocalAction.current = true;
+    setMovies((prev) =>
+      prev.map((m) => {
+        const idx = newOrder.findIndex((r) => r.id === m.id);
+        return idx !== -1
+          ? { ...m, order: idx, category_id: targetCategoryId }
+          : m;
+      }),
+    );
+
+    // 6) Сохраняем в БД
+    await Promise.all(
+      newOrder.map((m, idx) =>
+        supabase
+          .from('movies')
+          .update({ category_id: targetCategoryId, order: idx })
+          .eq('id', m.id),
+      ),
+    );
+    isLocalAction.current = false;
+  };
+
+  // ─────────────────────────────────────────────────────────────
+  // Рандом
+  // ─────────────────────────────────────────────────────────────
   const getPool = () => {
     const target =
       categories.find((c) => {
@@ -108,18 +298,18 @@ export default function Board() {
     if (!target) return { pool: [] as Movie[], categoryName: '' };
 
     return {
-      pool: movies.filter((m) => m.category_id === target.id),
+      pool: movies
+        .filter((m) => m.category_id === target.id)
+        .sort((a, b) => a.order - b.order),
       categoryName: target.name,
     };
   };
 
-  // ── Колонка-цель для «Смотрим» ──
   const getWatchingCategory = (): Category | undefined => {
     const exact = categories.find(
       (c) => c.name.toLowerCase().trim() === 'смотрим',
     );
     if (exact) return exact;
-
     const sorted = [...categories].sort((a, b) => a.order - b.order);
     return sorted[1] ?? sorted[0];
   };
@@ -150,27 +340,36 @@ export default function Board() {
   const handleConfirm = async () => {
     if (!randomMovie) return;
     const watching = getWatchingCategory();
-
-    // Уже в «Смотрим» или колонка не найдена — просто закрываем
     if (!watching || randomMovie.category_id === watching.id) {
       setRandomMovie(null);
       return;
     }
 
+    const targetColumnMovies = getColumnMovies(watching.id);
+    const insertIndex = targetColumnMovies.length;
+
+    isLocalAction.current = true;
     const { error } = await supabase
       .from('movies')
-      .update({ category_id: watching.id })
+      .update({ category_id: watching.id, order: insertIndex })
       .eq('id', randomMovie.id);
+    isLocalAction.current = false;
 
     if (error) {
       alert('Не удалось переместить: ' + error.message);
       return;
     }
-
     setRandomMovie(null);
     load();
   };
 
+  const activeMovie = activeId
+    ? movies.find((m) => String(m.id) === activeId)
+    : null;
+
+  // ─────────────────────────────────────────────────────────────
+  // Рендер
+  // ─────────────────────────────────────────────────────────────
   if (loading) {
     return (
       <div className='max-w-[1600px] mx-auto px-6 py-8'>
@@ -188,13 +387,22 @@ export default function Board() {
 
   return (
     <>
-      <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
+      <DndContext
+        collisionDetection={customCollisionDetection}
+        onDragStart={handleDragStart}
+        onDragOver={handleDragOver}
+        onDragEnd={handleDragEnd}
+        onDragCancel={() => {
+          setActiveId(null);
+          load();
+        }}
+      >
         <div className='max-w-[1600px] mx-auto px-6 py-8'>
           <div className='flex items-center justify-between mb-6'>
             <div>
               <h2 className='text-lg font-semibold text-text'>Доска фильмов</h2>
               <p className='text-xs text-muted mt-0.5'>
-                Перетаскивайте карточки между колонками
+                Перетаскивайте карточки между колонками и внутри них
               </p>
             </div>
             <button
@@ -215,12 +423,29 @@ export default function Board() {
                 category={cat}
                 movies={movies
                   .filter((m) => m.category_id === cat.id)
-                  .sort((a, b) => b.votes_count - a.votes_count)}
+                  .sort((a, b) => a.order - b.order)}
                 onRefresh={load}
               />
             ))}
           </div>
         </div>
+
+        <DragOverlay dropAnimation={null}>
+          {activeMovie ? (
+            <div className='bg-[#2a2a2a] border border-accent/40 rounded-lg p-3 shadow-2xl shadow-black/60 w-[300px] rotate-2 cursor-grabbing'>
+              <div className='font-medium text-sm text-text leading-snug break-words'>
+                {activeMovie.title}
+              </div>
+              {activeMovie.genre && (
+                <div className='mt-1.5'>
+                  <span className='inline-block text-[10px] uppercase tracking-wide text-accent/80 bg-accent/10 border border-accent/20 rounded px-1.5 py-0.5'>
+                    {activeMovie.genre}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : null}
+        </DragOverlay>
       </DndContext>
 
       {randomMovie && (

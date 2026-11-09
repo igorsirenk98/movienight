@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useDraggable } from '@dnd-kit/core';
+import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -16,14 +16,25 @@ export default function MovieCard({ movie, onRefresh }: Props) {
   const { user } = useAuth();
   const [showComments, setShowComments] = useState(false);
   const [editing, setEditing] = useState(false);
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({ id: String(movie.id) });
+
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: String(movie.id),
+    data: { type: 'movie', containerId: String(movie.category_id) },
+  });
 
   const isOwner = !!user && user.id === movie.created_by;
 
   const style = {
-    transform: CSS.Translate.toString(transform),
-    opacity: isDragging ? 0.5 : 1,
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.3 : 1,
     zIndex: isDragging ? 50 : undefined,
   };
 
@@ -68,7 +79,7 @@ export default function MovieCard({ movie, onRefresh }: Props) {
     <div
       ref={setNodeRef}
       style={style}
-      className={`group bg-[#252525] hover:bg-[#2a2a2a] border border-border hover:border-border/80 rounded-lg p-3 transition-all duration-150 ${
+      className={`group bg-[#252525] hover:bg-[#2a2a2a] border border-border hover:border-border/80 rounded-lg p-3 transition-colors duration-150 ${
         isDragging ? 'shadow-2xl shadow-black/40 ring-1 ring-accent/30' : ''
       }`}
     >
@@ -83,7 +94,6 @@ export default function MovieCard({ movie, onRefresh }: Props) {
         />
       ) : (
         <>
-          {/* Заголовок + действия (кнопки ВНЕ draggable) */}
           <div className='flex items-start justify-between gap-2'>
             <div
               {...listeners}
@@ -126,7 +136,6 @@ export default function MovieCard({ movie, onRefresh }: Props) {
                   }}
                   className='text-muted hover:text-accent text-xs leading-none mt-0.5'
                   title='Редактировать'
-                  aria-label='Редактировать фильм'
                 >
                   ✏️
                 </button>
@@ -138,7 +147,6 @@ export default function MovieCard({ movie, onRefresh }: Props) {
                   }}
                   className='text-muted hover:text-red-400 text-xs leading-none mt-0.5'
                   title='Удалить'
-                  aria-label='Удалить фильм'
                 >
                   ✕
                 </button>
@@ -146,7 +154,6 @@ export default function MovieCard({ movie, onRefresh }: Props) {
             )}
           </div>
 
-          {/* Голосование + комментарии (вне draggable — работают и так, но добавим защиту) */}
           <div className='flex items-center gap-2 mt-3 pt-2.5 border-t border-border/60'>
             <button
               onPointerDown={(e) => e.stopPropagation()}

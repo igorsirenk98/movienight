@@ -27,6 +27,7 @@ export type Movie = {
   title: string;
   url: string | null;
   genre: string | null;
+  order: number;
   created_by: string | null;
   votes_count: number;
   has_voted: boolean;

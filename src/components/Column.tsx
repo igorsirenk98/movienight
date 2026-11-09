@@ -1,4 +1,8 @@
 import { useDroppable } from '@dnd-kit/core';
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import MovieCard from './MovieCard';
 import AddMovieForm from './AddMovieForm';
 import type { Category, Movie } from '../types';
@@ -10,7 +14,10 @@ type Props = {
 };
 
 export default function Column({ category, movies, onRefresh }: Props) {
-  const { setNodeRef, isOver } = useDroppable({ id: String(category.id) });
+  const { setNodeRef, isOver } = useDroppable({
+    id: String(category.id),
+    data: { type: 'category', containerId: String(category.id) },
+  });
 
   return (
     <div className='w-[320px] flex-shrink-0'>
@@ -28,9 +35,15 @@ export default function Column({ category, movies, onRefresh }: Props) {
             : 'bg-panel border-border'
         }`}
       >
-        {movies.map((m) => (
-          <MovieCard key={m.id} movie={m} onRefresh={onRefresh} />
-        ))}
+        <SortableContext
+          id={String(category.id)}
+          items={movies.map((m) => String(m.id))}
+          strategy={verticalListSortingStrategy}
+        >
+          {movies.map((m) => (
+            <MovieCard key={m.id} movie={m} onRefresh={onRefresh} />
+          ))}
+        </SortableContext>
         {movies.length === 0 && !isOver && (
           <div className='text-xs text-muted/40 text-center py-8 select-none border border-dashed border-border/60 rounded-lg'>
             Перетащите фильм сюда
