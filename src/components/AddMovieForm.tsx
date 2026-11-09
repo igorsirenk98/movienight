@@ -40,7 +40,6 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
       return;
     }
 
-    // Уведомляем Discord (не блокируем UI, если не получится)
     supabase.functions
       .invoke('notify-discord', { body: { movieId: data.id } })
       .catch((err) => console.error('Discord notify failed:', err));
@@ -56,52 +55,56 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
     return (
       <button
         onClick={() => setOpen(true)}
-        className='w-full text-left text-sm text-slate-400 hover:text-white p-2 rounded hover:bg-slate-700 transition-colors'
+        className='w-full flex items-center gap-2 text-left text-xs text-muted hover:text-text px-2.5 py-2 rounded-md hover:bg-panel-hover transition-colors'
       >
-        + Добавить фильм
+        <span className='text-base leading-none'>+</span>
+        Добавить фильм
       </button>
     );
   }
 
   return (
-    <form onSubmit={submit} className='bg-slate-700 rounded-lg p-3 space-y-2'>
+    <form
+      onSubmit={submit}
+      className='bg-[#252525] border border-border rounded-lg p-3 space-y-2'
+    >
       <input
         autoFocus
-        placeholder='Название'
+        placeholder='Название фильма'
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        className='w-full bg-slate-800 rounded px-2 py-1 text-sm outline-none focus:ring-1 focus:ring-indigo-500'
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
         required
       />
       <input
         placeholder='Ссылка (необязательно)'
         value={url}
         onChange={(e) => setUrl(e.target.value)}
-        className='w-full bg-slate-800 rounded px-2 py-1 text-sm outline-none focus:ring-1 focus:ring-indigo-500'
+        className='w-full bg-bg border border-border rounded-md px-2.5 py-1.5 text-sm text-text placeholder:text-muted/60 outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all'
       />
-      <div className='flex items-center gap-2'>
-        <label className='text-xs text-slate-400'>Приоритет</label>
+      <div className='flex items-center gap-2 px-0.5'>
+        <label className='text-xs text-muted'>Приоритет</label>
         <input
           type='number'
           min={0}
           max={10}
           value={priority}
           onChange={(e) => setPriority(Number(e.target.value))}
-          className='w-16 bg-slate-800 rounded px-2 py-1 text-sm'
+          className='w-14 bg-bg border border-border rounded-md px-2 py-1 text-sm text-text outline-none focus:border-accent/60 focus:ring-2 focus:ring-accent/15 transition-all tabular-nums'
         />
       </div>
-      <div className='flex gap-2 pt-1'>
+      <div className='flex items-center gap-2 pt-1'>
         <button
           type='submit'
           disabled={saving}
-          className='bg-indigo-600 hover:bg-indigo-500 px-3 py-1 rounded text-sm disabled:opacity-50'
+          className='bg-accent hover:bg-accent-hover text-[#0f0f0f] font-medium px-3 py-1.5 rounded-md text-xs disabled:opacity-50 transition-colors'
         >
-          {saving ? '…' : 'Добавить'}
+          {saving ? 'Сохранение…' : 'Добавить'}
         </button>
         <button
           type='button'
           onClick={() => setOpen(false)}
-          className='text-slate-400 hover:text-white text-sm'
+          className='text-muted hover:text-text text-xs px-2 py-1.5 transition-colors'
         >
           Отмена
         </button>

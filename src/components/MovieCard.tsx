@@ -16,8 +16,8 @@ export default function MovieCard({ movie, onRefresh }: Props) {
 
   const style = {
     transform: CSS.Translate.toString(transform),
-    opacity: isDragging ? 0.4 : 1,
-    zIndex: isDragging ? 10 : undefined,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 50 : undefined,
   };
 
   const toggleVote = async () => {
@@ -46,47 +46,69 @@ export default function MovieCard({ movie, onRefresh }: Props) {
     <div
       ref={setNodeRef}
       style={style}
-      className='bg-slate-700 rounded-lg p-3 shadow'
+      className={`group bg-[#252525] hover:bg-[#2a2a2a] border border-border hover:border-border/80 rounded-lg p-3 transition-all duration-150 ${
+        isDragging ? 'shadow-2xl shadow-black/40 ring-1 ring-accent/30' : ''
+      }`}
     >
       <div
         {...listeners}
         {...attributes}
         className='cursor-grab active:cursor-grabbing'
       >
-        <div className='font-medium break-words'>{movie.title}</div>
+        <div className='flex items-start justify-between gap-2'>
+          <div className='font-medium text-sm text-text leading-snug break-words'>
+            {movie.title}
+          </div>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              remove();
+            }}
+            className='opacity-0 group-hover:opacity-100 text-muted hover:text-red-400 text-xs leading-none mt-0.5 transition-opacity'
+            title='Удалить'
+            aria-label='Удалить фильм'
+          >
+            ✕
+          </button>
+        </div>
+
         {movie.url && (
           <a
             href={movie.url}
             target='_blank'
             rel='noreferrer'
             onClick={(e) => e.stopPropagation()}
-            className='text-xs text-indigo-400 hover:underline block truncate mt-0.5'
+            className='text-xs text-accent/90 hover:text-accent hover:underline block truncate mt-1.5 transition-colors'
           >
-            {movie.url}
+            {movie.url.replace(/^https?:\/\//, '')}
           </a>
         )}
       </div>
-      <div className='flex items-center gap-2 mt-3'>
+
+      <div className='flex items-center gap-2 mt-3 pt-2.5 border-t border-border/60'>
         <button
           onClick={toggleVote}
-          className={`text-sm px-2 py-1 rounded transition-colors ${
+          className={`flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-md transition-all tabular-nums ${
             movie.has_voted
-              ? 'bg-indigo-600 text-white hover:bg-indigo-500'
-              : 'bg-slate-600 hover:bg-slate-500'
+              ? 'bg-accent/15 text-accent border border-accent/30'
+              : 'bg-transparent text-muted border border-border hover:border-muted/40 hover:text-text'
           }`}
+          title={movie.has_voted ? 'Убрать голос' : 'Хочу посмотреть'}
         >
-          👍 {movie.votes_count}
+          <span className='text-[10px] leading-none'>
+            {movie.has_voted ? '▲' : '△'}
+          </span>
+          <span>{movie.votes_count}</span>
         </button>
         {movie.priority > 0 && (
-          <span className='text-xs text-amber-400'>★ {movie.priority}</span>
+          <span
+            className='text-xs text-muted flex items-center gap-1 tabular-nums'
+            title='Приоритет'
+          >
+            <span className='text-amber-400'>★</span>
+            {movie.priority}
+          </span>
         )}
-        <button
-          onClick={remove}
-          className='ml-auto text-xs text-red-400 hover:text-red-300 px-1'
-          title='Удалить'
-        >
-          ✕
-        </button>
       </div>
     </div>
   );

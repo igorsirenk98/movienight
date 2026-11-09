@@ -13,22 +13,29 @@ export default function Column({ category, movies, onRefresh }: Props) {
   const { setNodeRef, isOver } = useDroppable({ id: String(category.id) });
 
   return (
-    <div className='w-80 flex-shrink-0'>
-      <h2 className='font-semibold text-lg mb-2 flex items-center gap-2'>
-        {category.name}
-        <span className='text-xs text-slate-500 font-normal'>
+    <div className='w-[320px] flex-shrink-0'>
+      <div className='flex items-center justify-between mb-3 px-1'>
+        <h2 className='text-sm font-medium text-text'>{category.name}</h2>
+        <span className='text-xs text-muted bg-panel border border-border rounded-md px-2 py-0.5 tabular-nums'>
           {movies.length}
         </span>
-      </h2>
+      </div>
       <div
         ref={setNodeRef}
-        className={`bg-slate-800 rounded-xl p-3 min-h-[200px] space-y-2 transition-all ${
-          isOver ? 'ring-2 ring-indigo-500' : ''
+        className={`rounded-xl p-2.5 min-h-[220px] space-y-2 border transition-all duration-150 ${
+          isOver
+            ? 'bg-panel-hover border-accent/40 shadow-[0_0_0_3px_rgba(62,207,142,0.08)]'
+            : 'bg-panel border-border'
         }`}
       >
         {movies.map((m) => (
           <MovieCard key={m.id} movie={m} onRefresh={onRefresh} />
         ))}
+        {movies.length === 0 && !isOver && (
+          <div className='text-xs text-muted/40 text-center py-8 select-none border border-dashed border-border/60 rounded-lg'>
+            Перетащите фильм сюда
+          </div>
+        )}
         <AddMovieForm categoryId={category.id} onAdded={onRefresh} />
       </div>
     </div>

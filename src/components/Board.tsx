@@ -44,7 +44,6 @@ export default function Board() {
     const movie = movies.find((m) => m.id === movieId);
     if (!movie || movie.category_id === newCategoryId) return;
 
-    // Оптимистичное обновление — карточка сразу переезжает
     setMovies((prev) =>
       prev.map((m) =>
         m.id === movieId ? { ...m, category_id: newCategoryId } : m,
@@ -57,7 +56,6 @@ export default function Board() {
       .eq('id', movieId);
 
     if (error) {
-      // Откат при ошибке
       setMovies((prev) =>
         prev.map((m) =>
           m.id === movieId ? { ...m, category_id: movie.category_id } : m,
@@ -67,24 +65,39 @@ export default function Board() {
     }
   };
 
-  if (loading) return <div className='p-6'>Загрузка…</div>;
+  if (loading) {
+    return (
+      <div className='max-w-[1600px] mx-auto px-6 py-8'>
+        <div className='flex gap-5 overflow-x-auto pb-4'>
+          {[1, 2, 3].map((i) => (
+            <div key={i} className='w-[320px] flex-shrink-0'>
+              <div className='h-4 w-24 bg-panel rounded mb-3 animate-pulse' />
+              <div className='bg-panel border border-border rounded-xl p-2.5 min-h-[220px] animate-pulse' />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <DndContext collisionDetection={closestCorners} onDragEnd={handleDragEnd}>
-      <div className='flex gap-4 overflow-x-auto p-6 items-start'>
-        {categories.map((cat) => (
-          <Column
-            key={cat.id}
-            category={cat}
-            movies={movies
-              .filter((m) => m.category_id === cat.id)
-              .sort(
-                (a, b) =>
-                  b.votes_count - a.votes_count || b.priority - a.priority,
-              )}
-            onRefresh={load}
-          />
-        ))}
+      <div className='max-w-[1600px] mx-auto px-6 py-8'>
+        <div className='flex gap-5 overflow-x-auto pb-4 items-start'>
+          {categories.map((cat) => (
+            <Column
+              key={cat.id}
+              category={cat}
+              movies={movies
+                .filter((m) => m.category_id === cat.id)
+                .sort(
+                  (a, b) =>
+                    b.votes_count - a.votes_count || b.priority - a.priority,
+                )}
+              onRefresh={load}
+            />
+          ))}
+        </div>
       </div>
     </DndContext>
   );
