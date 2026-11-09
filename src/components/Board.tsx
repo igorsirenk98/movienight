@@ -63,6 +63,8 @@ export default function Board() {
   // ── Защита от перезагрузки от собственных изменений ──
   const isLocalAction = useRef(false);
   const reloadTimer = useRef<number | null>(null);
+  // Запоминаем исходную категорию карточки до onDragOver
+  const originalCategoryIdRef = useRef<number | null>(null);
 
   // ─────────────────────────────────────────────────────────────
   // Загрузка данных
@@ -89,7 +91,7 @@ export default function Board() {
           order: m.order ?? 0,
           created_by: m.created_by,
           created_by_name: m.created_by_name ?? null,
-          poster_url: m.poster_url ?? null, // ← добавили
+          poster_url: m.poster_url ?? null,
           created_at: m.created_at,
           votes_count: m.votes?.length ?? 0,
           has_voted: m.votes?.some((v: any) => v.user_id === user?.id) ?? false,
@@ -179,6 +181,8 @@ export default function Board() {
   // ─────────────────────────────────────────────────────────────
   const handleDragStart = (event: DragStartEvent) => {
     setActiveId(String(event.active.id));
+    const movie = movies.find((m) => String(m.id) === event.active.id);
+    originalCategoryIdRef.current = movie?.category_id ?? null;
   };
 
   const handleDragOver = (event: DragOverEvent) => {
@@ -212,13 +216,16 @@ export default function Board() {
     setActiveId(null);
 
     if (!over) {
-      // Отменили — откатываем визуальные правки onDragOver
+      originalCategoryIdRef.current = null;
       load();
       return;
     }
 
     const activeMovie = movies.find((m) => String(m.id) === active.id);
-    if (!activeMovie) return;
+    if (!activeMovie) {
+      originalCategoryIdRef.current = null;
+      return;
+    }
 
     const overIsMovie = over.data.current?.type === 'movie';
     const overMovie = overIsMovie
@@ -240,7 +247,6 @@ export default function Board() {
     // 2) Индекс вставки
     let insertIndex: number;
     if (!overMovie) {
-      // Упало на пустое место — в конец
       insertIndex = siblings.length;
     } else {
       const idx = siblings.findIndex((m) => m.id === overMovie.id);
@@ -254,17 +260,23 @@ export default function Board() {
       ...siblings.slice(insertIndex),
     ];
 
-    // 4) Если ничего не изменилось — выходим без запросов
+    // Была ли карточка в другой колонке до начала перетаскивания
+    const originalCategoryId = originalCategoryIdRef.current;
+    originalCategoryIdRef.current = null;
+    const categoryChanged =
+      originalCategoryId !== null && originalCategoryId !== targetCategoryId;
+
     const currentOrder = movies
       .filter((m) => m.category_id === targetCategoryId)
       .sort((a, b) => a.order - b.order);
-    const isSame =
-      activeMovie.category_id === targetCategoryId &&
+    const sameOrder =
       currentOrder.length === newOrder.length &&
       currentOrder.every((m, i) => m.id === newOrder[i].id);
-    if (isSame) return;
 
-    // 5) Оптимистично обновляем UI
+    // Между колонками сохраняем всегда, внутри — только при смене порядка
+    if (!categoryChanged && sameOrder) return;
+
+    // 4) Оптимистично обновляем UI
     isLocalAction.current = true;
     setMovies((prev) =>
       prev.map((m) => {
@@ -275,7 +287,7 @@ export default function Board() {
       }),
     );
 
-    // 6) Сохраняем в БД
+    // 5) Сохраняем в БД
     await Promise.all(
       newOrder.map((m, idx) =>
         supabase
@@ -396,6 +408,7 @@ export default function Board() {
         onDragEnd={handleDragEnd}
         onDragCancel={() => {
           setActiveId(null);
+          originalCategoryIdRef.current = null;
           load();
         }}
       >
