@@ -251,25 +251,64 @@ function EditForm({
     if (!title.trim()) return;
 
     setSaving(true);
+
+    const trimmedUrl = url.trim();
+    const urlChanged = trimmedUrl !== (movie.url ?? '');
+
+    // 1) Сохраняем текстовые поля
     const { data, error } = await supabase
       .from('movies')
       .update({
         title: title.trim(),
-        url: url.trim() || null,
+        url: trimmedUrl || null,
         genre: genre.trim() || null,
       })
       .eq('id', movie.id)
       .select('id');
-    setSaving(false);
 
     if (error) {
+      setSaving(false);
       alert('Не удалось сохранить: ' + error.message);
       return;
     }
     if (!data || data.length === 0) {
+      setSaving(false);
       alert('Редактировать фильм может только его создатель.');
       return;
     }
+
+    // 2) Обложка
+    if (urlChanged) {
+      if (!trimmedUrl) {
+        // Ссылку убрали — стираем обложку
+        await supabase
+          .from('movies')
+          .update({ poster_url: null })
+          .eq('id', movie.id);
+      } else {
+        // Ссылку поставили или поменяли — пробуем получить новую обложку
+        try {
+          const { data: preview, error: previewError } =
+            await supabase.functions.invoke('link-preview', {
+              body: { url: trimmedUrl },
+            });
+
+          if (!previewError) {
+            const posterUrl = preview?.posterUrl ?? null;
+            await supabase
+              .from('movies')
+              .update({ poster_url: posterUrl })
+              .eq('id', movie.id);
+          } else {
+            console.warn('link-preview error:', previewError);
+          }
+        } catch (err) {
+          console.warn('Poster fetch failed:', err);
+        }
+      }
+    }
+
+    setSaving(false);
     onSaved();
   };
 
