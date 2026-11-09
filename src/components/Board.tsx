@@ -88,6 +88,8 @@ export default function Board() {
           genre: m.genre,
           order: m.order ?? 0,
           created_by: m.created_by,
+          created_by_name: m.created_by_name ?? null,
+          poster_url: m.poster_url ?? null, // ← добавили
           created_at: m.created_at,
           votes_count: m.votes?.length ?? 0,
           has_voted: m.votes?.some((v: any) => v.user_id === user?.id) ?? false,

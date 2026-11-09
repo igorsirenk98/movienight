@@ -44,11 +44,11 @@ export default function Comments({ movieId, comments, onRefresh }: Props) {
       return;
     }
 
-    supabase.functions
-      .invoke('notify-discord', {
-        body: { type: 'comment', commentId: data.id },
-      })
-      .catch((err) => console.error('Discord notify failed:', err));
+    // supabase.functions
+    //   .invoke('notify-discord', {
+    //     body: { type: 'comment', commentId: data.id },
+    //   })
+    //   .catch((err) => console.error('Discord notify failed:', err));
 
     setContent('');
     onRefresh();

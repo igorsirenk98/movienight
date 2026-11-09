@@ -22,14 +22,24 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
 
     setSaving(true);
 
+    const displayName =
+      (user.user_metadata.full_name as string | undefined) ??
+      (user.user_metadata.name as string | undefined) ??
+      (user.user_metadata.user_name as string | undefined) ??
+      'Гость';
+
+    const trimmedUrl = url.trim();
+
+    // 1. Вставляем фильм
     const { data, error } = await supabase
       .from('movies')
       .insert({
         title: title.trim(),
-        url: url.trim() || null,
+        url: trimmedUrl || null,
         genre: genre.trim() || null,
         category_id: categoryId,
         created_by: user.id,
+        created_by_name: displayName,
       })
       .select('id')
       .single();
@@ -41,10 +51,37 @@ export default function AddMovieForm({ categoryId, onAdded }: Props) {
       return;
     }
 
-    supabase.functions
-      .invoke('notify-discord', { body: { type: 'movie', movieId: data.id } })
-      .catch((err) => console.error('Discord notify failed:', err));
+    // 2. Превью — через Edge Function (не блокирует UI)
+    if (trimmedUrl) {
+      supabase.functions
+        .invoke('link-preview', { body: { url: trimmedUrl } })
+        .then(async ({ data: preview, error: previewError }) => {
+          if (previewError) {
+            console.warn('link-preview error:', previewError);
+            return;
+          }
+          const posterUrl = preview?.posterUrl ?? null;
+          if (!posterUrl) return;
 
+          const { error: updateError } = await supabase
+            .from('movies')
+            .update({ poster_url: posterUrl })
+            .eq('id', data.id);
+
+          if (!updateError) {
+            // Обновим доску, чтобы обложка появилась без ручной перезагрузки
+            onAdded();
+          }
+        })
+        .catch((err) => console.warn('Poster fetch failed:', err));
+    }
+
+    // 3. Уведомление в Discord
+    // supabase.functions
+    //   .invoke('notify-discord', { body: { type: 'movie', movieId: data.id } })
+    //   .catch((err) => console.error('Discord notify failed:', err));
+
+    // 4. Очистка формы
     setTitle('');
     setUrl('');
     setGenre('');

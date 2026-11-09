@@ -29,8 +29,10 @@ export type Movie = {
   genre: string | null;
   order: number;
   created_by: string | null;
+  created_by_name: string | null;
   votes_count: number;
   has_voted: boolean;
   comments: Comment[];
   created_at: string;
+  poster_url: string | null;
 };

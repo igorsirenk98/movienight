@@ -21,12 +21,20 @@ export default function Column({ category, movies, onRefresh }: Props) {
 
   return (
     <div className='w-[320px] flex-shrink-0'>
-      <div className='flex items-center justify-between mb-3 px-1'>
+      {/* Заголовок */}
+      <div className='flex items-center justify-between mb-2 px-1'>
         <h2 className='text-sm font-medium text-text'>{category.name}</h2>
         <span className='text-xs text-muted bg-panel border border-border rounded-md px-2 py-0.5 tabular-nums'>
           {movies.length}
         </span>
       </div>
+
+      {/* Кнопка "Добавить фильм" — над панелью, вне droppable */}
+      <div className='mb-2'>
+        <AddMovieForm categoryId={category.id} onAdded={onRefresh} />
+      </div>
+
+      {/* Панель с карточками */}
       <div
         ref={setNodeRef}
         className={`rounded-xl p-2.5 min-h-[220px] space-y-2 border transition-all duration-150 ${
@@ -44,12 +52,12 @@ export default function Column({ category, movies, onRefresh }: Props) {
             <MovieCard key={m.id} movie={m} onRefresh={onRefresh} />
           ))}
         </SortableContext>
+
         {movies.length === 0 && !isOver && (
           <div className='text-xs text-muted/40 text-center py-8 select-none border border-dashed border-border/60 rounded-lg'>
             Перетащите фильм сюда
           </div>
         )}
-        <AddMovieForm categoryId={category.id} onAdded={onRefresh} />
       </div>
     </div>
   );

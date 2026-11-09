@@ -16,6 +16,16 @@ export default function MovieCard({ movie, onRefresh }: Props) {
   const { user } = useAuth();
   const [showComments, setShowComments] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [posterBroken, setPosterBroken] = useState(false);
+
+  // Защита от невалидного movie — чтобы приложение не падало
+  if (!movie || movie.id == null) {
+    return (
+      <div className='bg-red-900/40 border border-red-500/40 rounded-lg p-3 text-xs text-red-300'>
+        Некорректные данные карточки
+      </div>
+    );
+  }
 
   const {
     attributes,
@@ -75,6 +85,10 @@ export default function MovieCard({ movie, onRefresh }: Props) {
     onRefresh();
   };
 
+  const proxiedPoster = movie.poster_url
+    ? `https://images.weserv.nl/?url=${encodeURIComponent(movie.poster_url)}`
+    : null;
+
   return (
     <div
       ref={setNodeRef}
@@ -102,6 +116,11 @@ export default function MovieCard({ movie, onRefresh }: Props) {
             >
               <div className='font-medium text-sm text-text leading-snug break-words'>
                 {movie.title}
+                {movie.created_by_name && (
+                  <span className='text-muted font-normal text-xs ml-1'>
+                    ({movie.created_by_name})
+                  </span>
+                )}
               </div>
 
               {movie.genre && (
@@ -109,6 +128,18 @@ export default function MovieCard({ movie, onRefresh }: Props) {
                   <span className='inline-block text-[10px] uppercase tracking-wide text-accent/80 bg-accent/10 border border-accent/20 rounded px-1.5 py-0.5'>
                     {movie.genre}
                   </span>
+                </div>
+              )}
+
+              {proxiedPoster && !posterBroken && (
+                <div className='mb-2.5 rounded-md overflow-hidden border border-border/60 bg-black flex items-center justify-center'>
+                  <img
+                    src={proxiedPoster}
+                    alt={movie.title}
+                    loading='lazy'
+                    className='w-full max-h-52 object-contain'
+                    onError={() => setPosterBroken(true)}
+                  />
                 </div>
               )}
 
@@ -182,14 +213,14 @@ export default function MovieCard({ movie, onRefresh }: Props) {
               title='Комментарии'
             >
               <span className='text-[10px] leading-none'>💬</span>
-              <span>{movie.comments.length}</span>
+              <span>{(movie.comments ?? []).length}</span>
             </button>
           </div>
 
           {showComments && (
             <Comments
               movieId={movie.id}
-              comments={movie.comments}
+              comments={movie.comments ?? []}
               onRefresh={onRefresh}
             />
           )}
