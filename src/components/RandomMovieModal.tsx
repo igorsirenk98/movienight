@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { playDiceRoll } from '../lib/diceSound';
 import type { Movie } from '../types';
 
@@ -25,13 +25,9 @@ export default function RandomMovieModal({
 }: Props) {
   const [rolling, setRolling] = useState(true);
   const [posterBroken, setPosterBroken] = useState(false);
-  const [rotation, setRotation] = useState(0);
+  const [wheelAngle, setWheelAngle] = useState(0);
+  const wheelRef = useRef<SVGSVGElement>(null);
   const winnerIndex = Math.max(0, movies.findIndex((item) => item.id === movie.id));
-  const wheelRotation = useMemo(() => {
-    const slice = 360 / Math.max(movies.length, 1);
-    const center = winnerIndex * slice + slice / 2;
-    return rotation + 270 - center;
-  }, [movies.length, rotation, winnerIndex]);
 
   // Сбрасываем состояние битой картинки при смене фильма
   useEffect(() => {
@@ -41,10 +37,25 @@ export default function RandomMovieModal({
   // Каждый раз, когда rollTrigger меняется — запускаем анимацию + звук
   useEffect(() => {
     setRolling(true);
-    setRotation((value) => value + 360 * 3);
-    const timer = setTimeout(() => setRolling(false), ROLL_DURATION);
+    setWheelAngle(0);
+    const timer = setTimeout(() => setRolling(false), ROLL_DURATION + 100);
     return () => clearTimeout(timer);
   }, [rollTrigger, winnerIndex, movies.length]);
+
+  useEffect(() => {
+    if (!rolling) return;
+    const wheelElement = wheelRef.current;
+    if (!wheelElement) return;
+
+    const slice = 360 / Math.max(movies.length, 1);
+    const targetAngle = 360 * 3 + ((360 - ((winnerIndex * slice + slice / 2) % 360)) % 360);
+    const animation = wheelElement.animate(
+      [{ transform: 'rotate(0deg)' }, { transform: `rotate(${targetAngle}deg)` }],
+      { duration: ROLL_DURATION, easing: 'cubic-bezier(.12,.72,.12,1)', fill: 'forwards' },
+    );
+    animation.onfinish = () => setWheelAngle(targetAngle);
+    return () => animation.cancel();
+  }, [rolling, rollTrigger, winnerIndex, movies.length]);
 
   useEffect(() => {
     if (rolling) playDiceRoll();
@@ -62,7 +73,7 @@ export default function RandomMovieModal({
   const wheel = (
     <div className='wheel-frame' aria-label='Колесо случайного выбора фильма'>
       <div className='wheel-pointer' />
-      <svg className='movie-wheel' viewBox='0 0 400 400' style={{ transform: `rotate(${wheelRotation}deg)` }}>
+      <svg ref={wheelRef} className='movie-wheel' viewBox='0 0 400 400' style={{ transform: `rotate(${wheelAngle}deg)` }}>
         {movies.map((item, index) => {
           const count = Math.max(movies.length, 1);
           const step = 360 / count;
@@ -143,10 +154,9 @@ export default function RandomMovieModal({
     >
       <div
         key='result-content'
-        className='bg-panel border border-border rounded-2xl p-6 max-w-md w-full modal-content shadow-2xl shadow-black/50'
+        className='bg-panel border border-border rounded-2xl p-5 sm:p-6 max-w-md w-full max-h-[calc(100dvh-2rem)] overflow-y-auto modal-content shadow-2xl shadow-black/50 result-modal'
         onClick={(e) => e.stopPropagation()}
       >
-        <div className='mb-5'>{wheel}</div>
         {/* Обложка */}
         {proxiedPoster && !posterBroken && (
           <div className='mb-5 rounded-lg overflow-hidden border border-border/60 bg-black flex items-center justify-center max-h-72'>
