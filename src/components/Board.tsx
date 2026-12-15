@@ -466,6 +466,7 @@ export default function Board() {
       {randomMovie && (
         <RandomMovieModal
           movie={randomMovie}
+          movies={getPool().pool}
           categoryName={getPool().categoryName}
           rollTrigger={rollTrigger}
           onClose={() => setRandomMovie(null)}

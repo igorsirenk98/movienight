@@ -93,37 +93,46 @@ input {
   }
 }
 
-/* Кубики при рандоме */
-@keyframes diceRoll {
-  0% {
-    transform: rotate(0deg) scale(1);
-  }
-  20% {
-    transform: rotate(72deg) scale(1.2);
-  }
-  40% {
-    transform: rotate(144deg) scale(0.9);
-  }
-  60% {
-    transform: rotate(216deg) scale(1.15);
-  }
-  80% {
-    transform: rotate(288deg) scale(0.95);
-  }
-  100% {
-    transform: rotate(360deg) scale(1);
-  }
+.wheel-frame {
+  width: min(100%, 390px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  position: relative;
+  padding: 8px;
+  border-radius: 50%;
+  background: conic-gradient(from 25deg, #f8d78a, #9f6821, #fff0bd, #b37a2a, #f8d78a);
+  box-shadow: 0 0 0 5px #171717, 0 12px 40px #0009, 0 0 35px #f4bc5d26;
 }
-
-.dice-rolling {
-  display: inline-block;
-  animation: diceRoll 0.55s linear infinite;
+.movie-wheel {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  transition: transform 7s cubic-bezier(.12,.72,.12,1);
   will-change: transform;
 }
-.dice-rolling:nth-child(2) {
-  animation-duration: 0.65s;
-  animation-direction: reverse;
+.wheel-pointer {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 17px solid transparent;
+  border-right: 17px solid transparent;
+  border-top: 37px solid #fff0bd;
+  filter: drop-shadow(0 3px 4px #000b);
 }
-.dice-rolling:nth-child(3) {
-  animation-duration: 0.5s;
+.wheel-label {
+  fill: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #000;
+  stroke-width: 2.8px;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px #000);
+}
+@media (prefers-reduced-motion: reduce) {
+  .movie-wheel { transition-duration: 0.01ms; }
 }
